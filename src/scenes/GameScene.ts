@@ -7,16 +7,14 @@ import {
   WALKABLE,
   Unit,
   UnitKind,
+  type CombatConfig,
 } from '../types';
 import { getFlowField } from '../pathfinding/flowfield';
 import { parseMapText, type ParsedMap } from '../map/parseMap';
 import { enemyConfig } from '../config/enemy';
+import { playerConfig } from '../config/player';
 
-const PLAYER_SPEED = 120;
-const PLAYER_HP = 30;
 const ARRIVAL_RADIUS = 6;
-const SEPARATION_RADIUS = 28;
-const SEPARATION_STRENGTH = 60;
 const CELL_SIZE = TILE_WIDTH;
 
 export class GameScene extends Phaser.Scene {
@@ -86,34 +84,39 @@ export class GameScene extends Phaser.Scene {
     }
 
     for (const u of this.units) {
+      u.fireCooldown = Math.max(0, u.fireCooldown - dt);
+
       if (u.kind === 'enemy') {
-        u.fireCooldown = Math.max(0, u.fireCooldown - dt);
         u.aiTimer -= dt;
         if (u.aiTimer <= 0) {
           u.goal = this.computeEnemyGoal(u, hash);
           u.aiTimer = enemyConfig.goalUpdateInterval;
         }
 
-        const target = this.findTarget(u);
-        if (
-          target &&
-          this.distance(u, target) <= enemyConfig.attackRange &&
-          this.hasLineOfSight(u.x, u.y, target.x, target.y) &&
-          u.fireCooldown <= 0
-        ) {
-          this.tryAttack(u, target);
-        }
-
-        if (!u.goal) {
-          u.goal = this.computeEnemyGoal(u, hash);
-        }
+        if (!u.goal) u.goal = this.computeEnemyGoal(u, hash);
       }
 
-      const speed = u.kind === 'enemy' ? enemyConfig.moveSpeed : PLAYER_SPEED;
+      const config = u.kind === 'enemy' ? enemyConfig : playerConfig;
+      const target = this.findTarget(u, config.detectionRange);
+      if (
+        target &&
+        this.distance(u, target) <= config.attackRange &&
+        this.hasLineOfSight(u.x, u.y, target.x, target.y) &&
+        u.fireCooldown <= 0
+      ) {
+        this.tryAttack(u, target, config);
+      }
+
+      const speed =
+        u.kind === 'enemy' ? enemyConfig.moveSpeed : playerConfig.moveSpeed;
       const separationRadius =
-        u.kind === 'enemy' ? enemyConfig.separationRadius : SEPARATION_RADIUS;
+        u.kind === 'enemy'
+          ? enemyConfig.separationRadius
+          : playerConfig.separationRadius;
       const separationStrength =
-        u.kind === 'enemy' ? enemyConfig.separationStrength : SEPARATION_STRENGTH;
+        u.kind === 'enemy'
+          ? enemyConfig.separationStrength
+          : playerConfig.separationStrength;
 
       this.moveUnit(
         u,
@@ -345,16 +348,19 @@ export class GameScene extends Phaser.Scene {
     return { x: sumX / count, y: sumY / count };
   }
 
-  private findTarget(u: Unit): Unit | null {
+  private findTarget(
+    u: Unit,
+    detectionRange = enemyConfig.detectionRange,
+  ): Unit | null {
     let bestLos: Unit | null = null;
     let bestLosDistance = Number.POSITIVE_INFINITY;
     let bestAny: Unit | null = null;
     let bestAnyDistance = Number.POSITIVE_INFINITY;
 
     for (const other of this.units) {
-      if (other.kind !== 'player' || other.hp <= 0) continue;
+      if (other.kind === u.kind || other.hp <= 0) continue;
       const distance = Math.hypot(other.x - u.x, other.y - u.y);
-      if (distance > enemyConfig.detectionRange) continue;
+      if (distance > detectionRange) continue;
 
       if (distance < bestAnyDistance) {
         bestAny = other;
@@ -395,12 +401,12 @@ export class GameScene extends Phaser.Scene {
     return true;
   }
 
-  private tryAttack(u: Unit, target: Unit): void {
+  private tryAttack(u: Unit, target: Unit, config: CombatConfig): void {
     const targetX = target.x;
     const targetY = target.y;
     const baseAngle = Math.atan2(targetY - u.y, targetX - u.x);
     const error =
-      ((Math.random() * 2 - 1) * enemyConfig.aimErrorDegrees * Math.PI) / 180;
+      ((Math.random() * 2 - 1) * config.aimErrorDegrees * Math.PI) / 180;
     const angle = baseAngle + error;
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
@@ -409,8 +415,8 @@ export class GameScene extends Phaser.Scene {
     const toY = targetY - u.y;
     const forward = dx * toX + dy * toY;
     const perp = Math.abs(dx * toY - dy * toX);
-    const aimed = forward > 0 && perp <= enemyConfig.hitRadius;
-    const hit = aimed && Math.random() < enemyConfig.accuracy;
+    const aimed = forward > 0 && perp <= config.hitRadius;
+    const hit = aimed && Math.random() < config.accuracy;
 
     const distance = Math.hypot(toX, toY);
     this.createTracer(
@@ -422,13 +428,12 @@ export class GameScene extends Phaser.Scene {
     );
 
     if (hit) {
-      target.hp -= enemyConfig.damage;
+      target.hp -= config.damage;
     }
 
     u.fireCooldown =
-      enemyConfig.fireIntervalMin +
-      Math.random() *
-        (enemyConfig.fireIntervalMax - enemyConfig.fireIntervalMin);
+      config.fireIntervalMin +
+      Math.random() * (config.fireIntervalMax - config.fireIntervalMin);
   }
 
   private createTracer(
@@ -483,7 +488,7 @@ export class GameScene extends Phaser.Scene {
       (start.y + 0.5) * TILE_HEIGHT,
       TILE_WIDTH - 6,
       TILE_HEIGHT - 6,
-      isEnemy ? enemyConfig.color : 0x4da3ff,
+      isEnemy ? enemyConfig.color : playerConfig.color,
     );
     rect.setOrigin(0.5);
     rect.setStrokeStyle(2, 0xffffff);
@@ -495,7 +500,7 @@ export class GameScene extends Phaser.Scene {
       vx: 0,
       vy: 0,
       goal: null,
-      hp: PLAYER_HP,
+      hp: playerConfig.hp,
       fireCooldown: 0,
       aiTimer: 0,
       rect,
@@ -618,7 +623,7 @@ export class GameScene extends Phaser.Scene {
       u.rect.setFillStyle(0x1a3d1a, 0.6);
       u.rect.setStrokeStyle(3, 0x00ff00);
     } else {
-      u.rect.setFillStyle(0x4da3ff, 1);
+      u.rect.setFillStyle(playerConfig.color, 1);
       u.rect.setStrokeStyle(2, 0xffffff);
     }
   }

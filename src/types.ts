@@ -22,6 +22,15 @@ export interface Vec2 {
 
 export type UnitKind = 'player' | 'enemy';
 
+export interface CombatConfig {
+  damage: number;
+  hitRadius: number;
+  accuracy: number;
+  aimErrorDegrees: number;
+  fireIntervalMin: number;
+  fireIntervalMax: number;
+}
+
 export interface Unit {
   id: number;
   kind: UnitKind;

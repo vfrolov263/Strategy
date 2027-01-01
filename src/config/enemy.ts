@@ -1,14 +1,10 @@
-export interface EnemyConfig {
+import type { CombatConfig } from '../types';
+
+export interface EnemyConfig extends CombatConfig {
   color: number;
   moveSpeed: number;
   detectionRange: number;
   attackRange: number;
-  hitRadius: number;
-  damage: number;
-  fireIntervalMin: number;
-  fireIntervalMax: number;
-  accuracy: number;
-  aimErrorDegrees: number;
   groupRadius: number;
   groupCohesion: number;
   goalUpdateInterval: number;
