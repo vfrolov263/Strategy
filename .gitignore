@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.kilo/agent-manager.json
+.DS_Store
+*.local
