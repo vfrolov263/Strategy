@@ -20,13 +20,19 @@ export interface Vec2 {
   y: number;
 }
 
+export type UnitKind = 'player' | 'enemy';
+
 export interface Unit {
   id: number;
+  kind: UnitKind;
   x: number;
   y: number;
   vx: number;
   vy: number;
   goal: Point | null;
+  hp: number;
+  fireCooldown: number;
+  aiTimer: number;
   rect: Phaser.GameObjects.Rectangle;
   selected: boolean;
 }
